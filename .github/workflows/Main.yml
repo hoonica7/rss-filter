@@ -52,6 +52,7 @@ jobs:
             pending_classification_queue.json
             recovered_backlog_refs.json
             rss_publication_history.json
+            ${{ runner.temp }}/rss-gemini-decisions-v1.json
           key: rss-checkpoint-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             rss-checkpoint-
@@ -98,6 +99,8 @@ jobs:
           # Explicitly retain JSON/schema support across SDK upgrades.
           GEMINI_API_VERSION: "v1beta"
           GEMINI_BATCH_SIZE: "15"
+          # Store scores outside publish_dir and the artifact upload.
+          RSS_GEMINI_DECISION_CACHE: ${{ runner.temp }}/rss-gemini-decisions-v1.json
           # Private ranking profile. These keep personal research interests
           # and author preferences out of the public repository.
           RSS_CLASSIFIER_ROLE: ${{ secrets.RSS_CLASSIFIER_ROLE }}
@@ -169,6 +172,7 @@ jobs:
             pending_classification_queue.json
             recovered_backlog_refs.json
             rss_publication_history.json
+            ${{ runner.temp }}/rss-gemini-decisions-v1.json
           key: rss-checkpoint-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Deploy to GitHub Pages
@@ -182,10 +186,16 @@ jobs:
       - name: Get UTC hour
         if: success()
         id: get_hour
-        run: echo "hour=$(date -u +%H)" >> $GITHUB_OUTPUT
+        run: |
+          hour=$(date -u +%H)
+          if (( 10#$hour >= 10 )); then
+            echo "send_briefing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "send_briefing=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Send email with results
-        if: success() && fromJSON(steps.get_hour.outputs.hour) >= 10
+        if: success() && steps.get_hour.outputs.send_briefing == 'true'
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
