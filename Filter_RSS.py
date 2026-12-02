@@ -33,6 +33,9 @@ import sys
 import os
 import time
 import json
+import hashlib
+from pathlib import Path
+import tempfile
 from google.genai import types
 from reference_read import is_reference_read
 from gemini_runtime import (configured_models, create_client, FailureTracker, safe_error_summary,
@@ -1397,12 +1400,13 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
                         if not entry:
                             print(f"      {COLOR_YELLOW}⚠ Gemini returned unmatched item: {title}{COLOR_END}", file=sys.stderr)
                             continue
+                        raw_score = d.get('score')
+                        if isinstance(raw_score, str) and raw_score.strip() in tuple(map(str, range(11))):
+                            raw_score = int(raw_score)
+                        if type(raw_score) is not int or not 0 <= raw_score <= 10:
+                            continue  # Invalid results remain unanswered, never cached as rejects.
+                        score = raw_score
                         used_keys.add(entry_identity_key(entry))
-                        try:
-                            score = int(d.get('score', 0))
-                        except Exception:
-                            score = 0
-                        score = max(0, min(10, score))
                         tier = d.get('tier') or score_to_tier(score)
                         reason = strip_html(d.get('reason',''))[:180]
                         entry_summary = entry_summary_text(entry)
@@ -1495,6 +1499,95 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
             current_api_index = 0
 
     return passed, removed, pending, metadata
+
+_DECISION_LIMIT = 15_000
+
+
+def _decision_cache_key(base, entry):
+    title = entry.get('title', '')
+    abstract = entry_summary_text(entry)
+    payload = [base, entry_identity_key(entry), title, abstract[:4500],
+               tag_keywords(title, abstract), find_negative_hints(title, abstract),
+               has_a_must_trigger(entry),
+               any(h in text_for_entry(entry) for h in THEORY_OVERPROMOTION_HINTS)]
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def _read_gemini_decisions(path):
+    try:
+        if path.stat().st_size > 20_000_000:
+            return {}
+        data = json.loads(path.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_gemini_decisions(path, decisions):
+    tmp = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8',
+                                         dir=path.parent, delete=False) as f:
+            tmp = Path(f.name)
+            json.dump(dict(list(decisions.items())[-_DECISION_LIMIT:]), f,
+                      ensure_ascii=False, separators=(',', ':'))
+        os.replace(tmp, path)
+    except OSError:
+        print("Gemini decision cache unavailable for writing; continuing.", file=sys.stderr)
+    finally:
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def classify_with_decision_cache(journal_name, entries, _recheck_depth=0):
+    """Reuse completed scores, without treating an unanswered request as a rejection."""
+    name = os.getenv('RSS_GEMINI_DECISION_CACHE')
+    if not name or not entries:
+        return classify_entries_with_gemini(journal_name, entries, _recheck_depth=_recheck_depth)
+    path = Path(name)
+    decisions = _read_gemini_decisions(path)
+    policy = [build_gemini_prompt(journal_name), list(MODEL_CANDIDATES),
+              (os.getenv('GEMINI_API_VERSION') or '').strip() or 'v1beta',
+              hashlib.sha256(Path(__file__).read_bytes()).hexdigest()]
+    epoch = hashlib.sha256(json.dumps(policy, ensure_ascii=False).encode()).hexdigest()
+    threshold = get_threshold(journal_name)
+    keys, metadata = {}, {}
+    passed, removed, misses = [], [], []
+    reused = 0
+    for entry in entries:
+        key = _decision_cache_key(epoch, entry)
+        link = get_entry_link(entry)
+        keys[link] = key
+        value = decisions.get(key)
+        if (link and isinstance(value, dict) and type(value.get('score')) is int
+                and 0 <= value['score'] <= 10 and isinstance(value.get('tier'), str)
+                and isinstance(value.get('reason'), str) and isinstance(value.get('tags'), list)
+                and all(isinstance(tag, str) for tag in value['tags'])):
+            metadata[link] = value
+            (passed if value['score'] >= threshold else removed).append(entry)
+            decisions.pop(key)
+            decisions[key] = value
+            reused += 1
+        else:
+            misses.append(entry)
+    print(f"Gemini scoring for {journal_name}: {reused} reused, {len(misses)} require API.", file=sys.stderr)
+    fp, fr, pending, fresh = classify_entries_with_gemini(
+        journal_name, misses, _recheck_depth=_recheck_depth) if misses else ([], [], [], {})
+    for entry in fp + fr:
+        link = get_entry_link(entry)
+        if link and link in fresh:
+            key = keys[link]
+            decisions.pop(key, None)
+            decisions[key] = fresh[link]
+    if reused or fresh:
+        _write_gemini_decisions(path, decisions)
+    metadata.update(fresh)
+    return passed + fp, removed + fr, pending, metadata
+
 
 def find_xml_items(root):
     namespaces = {
@@ -1780,7 +1873,7 @@ def filter_rss_for_journal(journal_name, feed_url, pending_records=None):
 
         gemini_pending_entries.append(entry)
 
-    gemini_passed_entries, gemini_removed_entries, gemini_retry_entries, gemini_meta = classify_entries_with_gemini(journal_name, gemini_pending_entries)
+    gemini_passed_entries, gemini_removed_entries, gemini_retry_entries, gemini_meta = classify_with_decision_cache(journal_name, gemini_pending_entries)
     meta_by_link.update(gemini_meta)
 
     classified_keys = entry_key_set(
@@ -1796,7 +1889,7 @@ def filter_rss_for_journal(journal_name, feed_url, pending_records=None):
             f"  {COLOR_ORANGE}🔎 Coverage audit found {len(missing_after_first_pass)} unclassified paper(s); rechecking with Gemini.{COLOR_END}",
             file=sys.stderr,
         )
-        retry_passed, retry_removed, retry_pending, retry_meta = classify_entries_with_gemini(
+        retry_passed, retry_removed, retry_pending, retry_meta = classify_with_decision_cache(
             journal_name,
             missing_after_first_pass,
             _recheck_depth=1,
