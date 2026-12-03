@@ -15,12 +15,16 @@ from google import genai
 from google.genai import types
 
 
-# Preferred first. The 4/3.8 models often answer 503 on the free tier, so the
-# older models that ran reliably through 2026-11-27 stay as fallbacks. A model
-# id the API rejects (404) is disabled for the run after one call per key.
+# Free-tier models, preferred first (checked against the Gemini API models,
+# pricing and deprecations pages on 2026-12-03). The 4/3.8 models often answer
+# 503, so older ones stay as fallbacks. The previously used ids were replaced
+# by their official successors: gemini-2.5-flash now routes to
+# gemini-3.5-flash-lite, and gemini-3.1-flash-lite-preview is listed as shut
+# down in favour of gemini-3.1-flash-lite. A model id the API rejects (404) is
+# disabled for the run after one call per key.
 DEFAULT_MODELS = (
     'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash',
-    'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash',
+    'gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
 )
 
 
