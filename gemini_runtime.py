@@ -15,9 +15,18 @@ from google import genai
 from google.genai import types
 
 
+# Preferred first. The 4/3.8 models often answer 503 on the free tier, so the
+# older models that ran reliably through 2026-11-27 stay as fallbacks. A model
+# id the API rejects (404) is disabled for the run after one call per key.
+DEFAULT_MODELS = (
+    'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash',
+    'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash',
+)
+
+
 def configured_models():
     override = (os.getenv('GEMINI_MODELS') or '').split(',')
-    return [m.strip() for m in override if m.strip()] or ['gemini-4-hydrogen', 'gemini-3.8-flash']
+    return [m.strip() for m in override if m.strip()] or list(DEFAULT_MODELS)
 
 
 def create_client(api_key):
@@ -91,9 +100,28 @@ def retry_after_seconds(error):
 class FailureTracker:
     """Avoid hammering failed key/model pairs on every subsequent batch."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, sleep=time.sleep):
         self.clock = clock
+        self.sleep = sleep
         self.blocked_until = {}
+        # Total seconds this tracker may spend waiting out cooldowns in one run.
+        self.wait_budget = float(os.getenv("GEMINI_COOLDOWN_WAIT_BUDGET") or 1200)
+
+    def wait_for_cooldown(self, pairs):
+        """If every pair is cooling down, sleep until the first one heals.
+
+        Without this a single 503 per pair defers every remaining batch in
+        milliseconds. Permanently disabled pairs (inf) and waits beyond the
+        remaining budget are not waited for; the batch is deferred as before.
+        """
+        pairs = list(pairs)
+        if not pairs or any(self.can_try(*pair) for pair in pairs):
+            return
+        wait = min(self.blocked_until[pair] for pair in pairs) - self.clock()
+        if wait <= self.wait_budget:
+            self.wait_budget -= wait
+            print(f"Gemini: all key/model pairs cooling down; waiting {wait:.0f}s.", file=sys.stderr)
+            self.sleep(wait)
 
     def can_try(self, key_label, model):
         return self.clock() >= self.blocked_until.get((key_label, model), 0)

@@ -94,7 +94,8 @@ jobs:
           GOOGLE_API_KEY2: ${{ secrets.GOOGLE_API_KEY2 }}
           GOOGLE_API_KEY3: ${{ secrets.GOOGLE_API_KEY3 }}
           # Optional: override model order. Default if empty/unset:
-          #   gemini-4-hydrogen,gemini-3.8-flash
+          #   gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,
+          #   gemini-3-flash-preview,gemini-3.1-flash-lite-preview,gemini-2.5-flash
           GEMINI_MODELS: ${{ secrets.GEMINI_MODELS }}
           # Explicitly retain JSON/schema support across SDK upgrades.
           GEMINI_API_VERSION: "v1beta"

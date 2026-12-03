@@ -20,9 +20,11 @@ upgrading.
 429s honor `Retry-After` / `RetryInfo.retryDelay`, with a minimum one-minute
 cooldown per key/model. Daily quota, authentication, and model-not-found errors
 disable that pair for the rest of the process. Other pairs can still run; batches
-with no usable pair remain pending for the next scheduled run. There is no sleep
-loop or immediate retry of exhausted pairs. SDK automatic retries are disabled
-so they do not multiply application-level rotation.
+with no usable pair remain pending for the next scheduled run. When every pair
+is cooling down, the next batch sleeps until the first cooldown expires, then
+tries once; total sleep per process is capped by `GEMINI_COOLDOWN_WAIT_BUDGET`
+(seconds, default 1200). Pairs are never retried before their cooldown ends. SDK
+automatic retries are disabled so they do not multiply application-level rotation.
 
 After output/checkpoint writes, a run with pending papers but no Gemini decisions
 raises an error, preventing the normal success deployment/email steps. The

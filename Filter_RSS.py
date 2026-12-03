@@ -286,7 +286,9 @@ current_model_name = MODEL_CANDIDATES[0]
 #      model again.
 #   3. If all keys × all models fail, defer the batch to the pending queue
 #      and reset to API1 for the next batch. Failed pairs are skipped until
-#      their cooldown expires; unavailable/auth-failed pairs stay disabled.
+#      their cooldown expires; auth/model-failed pairs stay disabled. When
+#      every pair is cooling down, the next batch waits for the first one
+#      to heal (bounded by GEMINI_COOLDOWN_WAIT_BUDGET seconds per run).
 # Keep the last successful key; cooldowns suppress unavailable models.
 # =============================================================================
 GOOGLE_API_KEYS = []
@@ -1317,6 +1319,8 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
         api_attempts = [(current_api_index + i) % n_apis for i in range(n_apis)]
         # Return to the preferred model when its cooldown has elapsed.
         model_attempts = range(n_models)
+        gemini_failures.wait_for_cooldown(
+            (gemini_clients[i][0], m) for i in api_attempts for m in MODEL_CANDIDATES)
 
         for api_idx in api_attempts:
             key_label, client = gemini_clients[api_idx]

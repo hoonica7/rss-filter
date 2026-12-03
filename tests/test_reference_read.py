@@ -55,6 +55,6 @@ def test_reference_feed_and_briefing_are_separate(tmp_path, monkeypatch):
 
 def test_model_defaults_and_override(monkeypatch):
     monkeypatch.setenv('GEMINI_MODELS', ' ')
-    assert configured_models() == ['gemini-4-hydrogen', 'gemini-3.8-flash']
+    assert configured_models()[:3] == ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash']
     monkeypatch.setenv('GEMINI_MODELS', ' new-first, second ')
     assert configured_models() == ['new-first','second']
