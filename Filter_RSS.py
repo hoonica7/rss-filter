@@ -1825,6 +1825,41 @@ def append_synthetic_rss_item(root, entry, meta, journal_name):
     return False
 
 
+def add_full_abstracts(entries):
+    """Replace teaser-length RSS summaries with the full abstract from OpenAlex.
+
+    APS and Science pages answer 403 to scripts; this open index returns the
+    abstract by DOI. Any failure leaves the RSS summary as it was.
+    """
+    wanted = {}
+    for entry in entries:
+        link = get_entry_link(entry) or ''
+        match = re.search(r'10\.\d{4,9}/[^?#\s]+', entry.get('prism_doi') or link)
+        doi = match[0] if match else ('10.1038/' + link.rsplit('/', 1)[-1] if 'nature.com/articles/' in link else '')
+        if doi and len(entry_summary_text(entry)) < 400:
+            wanted.setdefault(doi.lower().rstrip('.'), []).append(entry)
+    if not wanted:
+        return
+    dois, added = sorted(wanted), 0
+    try:
+        for start in range(0, len(dois), 40):
+            response = requests.get('https://api.openalex.org/works', timeout=30, params={
+                'filter': 'doi:' + '|'.join(dois[start:start + 40]), 'per-page': 50,
+                'select': 'doi,abstract_inverted_index'})
+            response.raise_for_status()
+            for work in response.json().get('results', []):
+                index = work.get('abstract_inverted_index') or {}
+                words = sorted((position, word) for word, positions in index.items() for position in positions)
+                abstract = re.sub(r'^Abstract\s+', '', ' '.join(word for _, word in words))
+                for entry in wanted.get((work.get('doi') or '').lower().replace('https://doi.org/', ''), []):
+                    if len(abstract) > len(entry_summary_text(entry)) + 100:
+                        entry['summary'] = abstract
+                        added += 1
+    except (requests.exceptions.RequestException, ValueError) as error:
+        print(f"  ⚠ Abstract lookup stopped early: {type(error).__name__}", file=sys.stderr)
+    print(f"  📄 Full abstract added for {added} of {len(wanted)} papers with a short RSS summary", file=sys.stderr)
+
+
 def filter_rss_for_journal(journal_name, feed_url, pending_records=None):
     target_url = feed_url.strip('<> ')
     print(f"\n{'='*80}\n{COLOR_BOLD}{COLOR_BLUE}📚 {journal_name}{COLOR_END}\n{target_url}\n{'='*80}", file=sys.stderr)
@@ -1837,6 +1872,7 @@ def filter_rss_for_journal(journal_name, feed_url, pending_records=None):
     if retry_entries:
         print(f"  ⏸ Retrying {len(retry_entries)} pending papers from previous runs", file=sys.stderr)
     entries_to_classify = dedupe_entries_by_link_or_title(retry_entries + source_entries)
+    add_full_abstracts(entries_to_classify)
 
     threshold = get_threshold(journal_name)
 
