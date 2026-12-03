@@ -124,7 +124,7 @@ class FailureTracker:
         wait = min(self.blocked_until[pair] for pair in pairs) - self.clock()
         if wait <= self.wait_budget:
             self.wait_budget -= wait
-            print(f"Gemini: all key/model pairs cooling down; waiting {wait:.0f}s.", file=sys.stderr)
+            print(f"AI: all key/model pairs cooling down; waiting {wait:.0f}s.", file=sys.stderr)
             self.sleep(wait)
 
     def can_try(self, key_label, model):
@@ -147,7 +147,7 @@ class FailureTracker:
 
 
 def classification_status(classified, pending):
-    return f"Gemini classification: {classified} classified, {pending} pending retry."
+    return f"AI classification: {classified} classified, {pending} pending retry."
 
 
 def check_classification_health(classified, pending):
@@ -161,4 +161,4 @@ def check_classification_health(classified, pending):
         level = "error" if classified == 0 else "warning"
         print(f"::{level}::{message}", file=sys.stderr)
     if pending and classified == 0:
-        raise RuntimeError(message + " No Gemini decisions completed; pending queue preserved.")
+        raise RuntimeError(message + " No AI decisions completed; pending queue preserved.")

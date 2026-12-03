@@ -259,7 +259,7 @@ def run():
                         briefing_records.append(rss.paper_record(entry, journal_name, source, meta))
                     for entry in gemini_passed:
                         email_content += f"  🤖✅ {rss.display_title_for_entry(entry, journal_name)} ({rss.get_entry_link(entry) or 'No link'})\n"
-                        briefing_records.append(rss.paper_record(entry, journal_name, "Gemini", meta))
+                        briefing_records.append(rss.paper_record(entry, journal_name, "AI", meta))
                     email_content += "\n"
 
                 briefing_records.extend(rss.rescued_reference_records(gemini_removed, journal_name, meta))

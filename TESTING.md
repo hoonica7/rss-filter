@@ -26,7 +26,7 @@ tries once; total sleep per process is capped by `GEMINI_COOLDOWN_WAIT_BUDGET`
 (seconds, default 1200). Pairs are never retried before their cooldown ends. SDK
 automatic retries are disabled so they do not multiply application-level rotation.
 
-After output/checkpoint writes, a run with pending papers but no Gemini decisions
+After output/checkpoint writes, a run with pending papers but no AI decisions
 raises an error, preventing the normal success deployment/email steps. The
 existing always-run artifact/cache steps preserve the pending queue. Partial
 classification produces a warning and a count summary in the audit email and
