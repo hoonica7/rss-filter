@@ -2,7 +2,7 @@
 
 Filter_RSS.py creates the filtered paper list and a basic slideshow. This
 script runs after it, parses the generated slide JSON, adds source-page images,
-asks Gemini for Korean mini-briefings, and rewrites slides.html. It intentionally
+asks the AI model (Claude Code or Gemini) for Korean mini-briefings, and rewrites slides.html. It intentionally
 keeps personal ranking values in GitHub Actions secrets rather than source code.
 """
 
@@ -40,6 +40,14 @@ for label, key in GOOGLE_API_KEYS:
         gemini_clients.append((label, create_client(key)))
     except Exception as exc:
         print(f"{COLOR_YELLOW}Slide briefing Gemini init failed for {label}: {safe_error_summary(exc)}{COLOR_END}", file=sys.stderr)
+
+# Same switch as Filter_RSS.py: with the subscription token set, briefings are
+# written by Claude Code instead of Gemini.
+if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
+    from claude_code_client import ClaudeCodeClient
+    gemini_clients = [("CLAUDE", ClaudeCodeClient())]
+    MODEL_CANDIDATES = [os.getenv("RSS_CLAUDE_MODEL") or "claude-opus-5-5"]
+print(f"Slide briefings: provider keys={[label for label, _ in gemini_clients]}, models={MODEL_CANDIDATES}", file=sys.stderr)
 
 current_api_index = 0
 current_model_index = 0
@@ -278,10 +286,10 @@ def extract_slides(path="slides.html"):
     return slides if isinstance(slides, list) else []
 
 
-def generate_json_with_gemini(prompt, schema=None, max_output_tokens=8192, task_label="Gemini JSON"):
+def generate_json_with_gemini(prompt, schema=None, max_output_tokens=8192, task_label="AI JSON"):
     global current_api_index, current_model_index
     if not gemini_clients:
-        print(f"{COLOR_YELLOW}{task_label} skipped: Gemini unavailable.{COLOR_END}", file=sys.stderr)
+        print(f"{COLOR_YELLOW}{task_label} skipped: no AI client available.{COLOR_END}", file=sys.stderr)
         return None
 
     n_apis = len(gemini_clients)
@@ -346,12 +354,12 @@ def coerce_briefings_list(parsed_json):
 
 def fallback_briefing(slide):
     summary = strip_html(slide.get("summary", ""))
-    reason = strip_html(slide.get("reason") or "keyword/Gemini passed")
+    reason = strip_html(slide.get("reason") or "keyword/AI passed")
     return {
         "background": "자동 브리핑을 생성하지 못했습니다. 초록과 원문 링크를 기준으로 빠르게 확인하세요.",
         "motivation": "초록 정보만으로는 분야 내부의 구체적 동기를 안정적으로 요약하기 어렵습니다.",
         "result": summary[:900] if summary else "초록이 RSS에 포함되어 있지 않습니다.",
-        "implication": "필터가 이 논문을 통과시킨 이유는 관련 키워드, 저자, 또는 Gemini relevance score 때문입니다.",
+        "implication": "필터가 이 논문을 통과시킨 이유는 관련 키워드, 저자, 또는 AI relevance score 때문입니다.",
         "novelty": reason,
         "unresolved": "원문 확인 후 열린 질문을 판단해야 합니다.",
         "future_work": "후속 실험, 독립 재현, 관련 물질/조건 확장이 가능한지 확인하세요.",
