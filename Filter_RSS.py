@@ -1855,6 +1855,17 @@ def add_full_abstracts(entries):
                     if len(abstract) > len(entry_summary_text(entry)) + 100:
                         entry['summary'] = abstract
                         added += 1
+        # The index lags a few days behind new Nature-family papers, whose pages
+        # are readable and carry the abstract in a meta tag (s4… = research IDs).
+        for entry in (entry for group in wanted.values() for entry in group):
+            link = get_entry_link(entry) or ''
+            if 'nature.com/articles/s4' in link and len(entry_summary_text(entry)) < 400:
+                page = requests.get(link, timeout=20, headers=_BROWSER_HEADERS).text
+                match = re.search(r'<meta name="dc\.description" content="([^"]*)"', page)
+                abstract = html.unescape(match[1]) if match else ''
+                if len(abstract) > len(entry_summary_text(entry)) + 100:
+                    entry['summary'] = abstract
+                    added += 1
     except (requests.exceptions.RequestException, ValueError) as error:
         print(f"  ⚠ Abstract lookup stopped early: {type(error).__name__}", file=sys.stderr)
     print(f"  📄 Full abstract added for {added} of {len(wanted)} papers with a short RSS summary", file=sys.stderr)
