@@ -10,6 +10,7 @@ neither the private ranking profile nor raw errors reach the Actions log.
 import json
 import os
 import subprocess
+import tempfile
 from types import SimpleNamespace
 
 SYSTEM_PROMPT = "You score scientific papers for one reader. Follow the instructions in the message and return only the requested JSON."
@@ -45,7 +46,8 @@ class ClaudeCodeClient:
             # Structured output needs an object at the top level; wrap the array.
             command += ["--json-schema", json.dumps({
                 "type": "object", "properties": {"items": _json_schema(schema)}, "required": ["items"]})]
-        done = subprocess.run(command, input=contents, capture_output=True, text=True, timeout=600)
+        done = subprocess.run(command, input=contents, capture_output=True, text=True, timeout=600,
+                              cwd=tempfile.gettempdir())  # the checkout is published to gh-pages
         try:
             result = json.loads(done.stdout)
         except ValueError:

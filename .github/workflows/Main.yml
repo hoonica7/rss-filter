@@ -85,11 +85,13 @@ jobs:
       - name: Apply private config hooks
         run: python apply_private_config_patch.py
 
+      # The token itself is not exposed to this step, only whether it exists.
+      # The CLI version is pinned to the one the adapter was tested against.
       - name: Install Claude Code (only when the subscription token is configured)
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         run: |
-          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then npm install -g @anthropic-ai/claude-code; fi
+          if [ "$HAS_CLAUDE_TOKEN" = "true" ]; then npm install -g @anthropic-ai/claude-code@2.1.335; fi
 
       - name: Run Python script to filter RSS and create files
         env:
