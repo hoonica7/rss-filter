@@ -10,6 +10,7 @@ neither the private ranking profile nor raw errors reach the Actions log.
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 
@@ -55,6 +56,9 @@ class ClaudeCodeClient:
         if done.returncode or result.get("is_error"):
             # The text is only inspected for quota/rate-limit wording, never logged.
             raise RuntimeError(f"claude failed: {str(result.get('result'))[:300]}")
+        usage = result.get("usage") or {}
+        print(f"      claude usage: in={usage.get('input_tokens')} out={usage.get('output_tokens')} "
+              f"api-equivalent=${result.get('total_cost_usd') or 0:.2f}", file=sys.stderr)
         structured = result.get("structured_output")
         text = json.dumps(structured["items"]) if structured else result.get("result") or ""
         return SimpleNamespace(text=text, usage=result.get("usage"), cost_usd=result.get("total_cost_usd"))

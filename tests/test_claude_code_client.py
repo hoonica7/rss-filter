@@ -45,3 +45,16 @@ def test_failures_raise(monkeypatch, stdout, returncode):
     monkeypatch.setattr(subprocess, "run", fake_run(stdout, returncode)[0])
     with pytest.raises(RuntimeError):
         cc.ClaudeCodeClient().generate_content(model="m", contents="p")
+
+
+def test_slides_switch_to_claude_when_token_is_set(monkeypatch):
+    import importlib
+    import enhance_slides
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "x")
+    try:
+        slides = importlib.reload(enhance_slides)
+        assert [label for label, _ in slides.gemini_clients] == ["CLAUDE"]
+        assert slides.MODEL_CANDIDATES == ["claude-opus-5-5"]
+    finally:
+        monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
+        importlib.reload(enhance_slides)
