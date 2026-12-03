@@ -58,3 +58,15 @@ def test_slides_switch_to_claude_when_token_is_set(monkeypatch):
     finally:
         monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
         importlib.reload(enhance_slides)
+
+
+def test_previous_briefings_are_reused_but_fallback_text_is_not(tmp_path, monkeypatch):
+    import enhance_slides as slides
+    good, failed, new = ({"link": link, "title": link} for link in ("a", "b", "c"))
+    old = [dict(good, briefing={"background": "real"}), dict(failed, briefing=slides.fallback_briefing(failed))]
+    path = tmp_path / "previous_slides.html"
+    path.write_text(slides.render_html(old), encoding="utf-8")
+    monkeypatch.setenv("RSS_PREVIOUS_SLIDES", str(path))
+    assert slides.previous_briefings([good, failed, new]) == {"a": {"background": "real"}}
+    monkeypatch.delenv("RSS_PREVIOUS_SLIDES")
+    assert slides.previous_briefings([good]) == {}

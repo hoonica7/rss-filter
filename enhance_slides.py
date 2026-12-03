@@ -711,6 +711,23 @@ render();
 </html>"""
 
 
+def slide_key(slide):
+    return slide.get("link") or slide.get("title", "")
+
+
+def previous_briefings(slides):
+    """Briefings already written for these papers in the last run's slides.html.
+
+    Journal feeds list the same papers for days, so without this every run
+    would pay to rewrite them. Fallback text is not reused, so it gets retried.
+    """
+    path = os.getenv("RSS_PREVIOUS_SLIDES")
+    old = {slide_key(s): s.get("briefing") for s in (extract_slides(path) if path else [])}
+    return {slide_key(s): old[slide_key(s)] for s in slides
+            if isinstance(old.get(slide_key(s)), dict)
+            and old[slide_key(s)].get("background") != fallback_briefing(s)["background"]}
+
+
 def main():
     slides = extract_slides("slides.html")
     if not slides:
@@ -719,14 +736,16 @@ def main():
     for slide in slides:
         slide["summary"] = full_abstract_for_slide(slide)
         slide["image"] = image_for_slide(slide)
-    briefings = generate_briefings(slides)
+    briefings = previous_briefings(slides)
+    reused = len(briefings)
+    briefings.update(generate_briefings([s for s in slides if slide_key(s) not in briefings]))
     for slide in slides:
-        key = slide.get("link") or slide.get("title", "")
-        slide["briefing"] = briefings.get(key) or fallback_briefing(slide)
+        slide["briefing"] = briefings.get(slide_key(slide)) or fallback_briefing(slide)
     with open("slides.html", "w", encoding="utf-8") as handle:
         handle.write(render_html(slides))
-    detailed = sum((s.get("link") or s.get("title", "")) in briefings for s in slides)
-    print(f"Slide briefings: {detailed} detailed, {len(slides) - detailed} fallback, {len(slides)} total.")
+    detailed = sum(slide_key(s) in briefings for s in slides)
+    print(f"Slide briefings: {detailed} detailed ({reused} reused from the last run), "
+          f"{len(slides) - detailed} fallback, {len(slides)} total.")
 
 
 if __name__ == "__main__":
