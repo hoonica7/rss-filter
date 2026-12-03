@@ -46,7 +46,7 @@ def setup_clients(monkeypatch, module, side_effects, models=('preview', 'stable'
     monkeypatch.setattr(module, 'MODEL_CANDIDATES', list(models))
     monkeypatch.setattr(module, 'current_api_index', 0)
     monkeypatch.setattr(module, 'current_model_index', 0)
-    monkeypatch.setattr(module, 'gemini_failures', runtime.FailureTracker(clock=lambda: 0))
+    monkeypatch.setattr(module, 'gemini_failures', runtime.FailureTracker(clock=lambda: 0, sleep=lambda _: None))
     return calls
 
 
@@ -170,6 +170,26 @@ def test_primary_returns_after_service_cooldown(monkeypatch, module):
         else:
             assert slides.generate_json_with_gemini('test')
     assert [c.kwargs['model'] for c in calls[0].call_args_list] == ['preview', 'stable', 'stable', 'preview']
+
+
+def test_all_pairs_cooling_down_waits_within_budget(monkeypatch):
+    monkeypatch.setenv('GEMINI_BATCH_SIZE', '1')
+    monkeypatch.setenv('GEMINI_COOLDOWN_WAIT_BUDGET', '100')
+    now, slept = [0], []
+    items = [entry(i) for i in range(4)]
+    down = APIError(503, 'unavailable')
+    # Batch 1: both models 503. Batch 2: wait 60s, succeed. Batch 3: both 503
+    # again. Batch 4: only 40s of budget left, so it is deferred without sleeping.
+    calls = setup_clients(monkeypatch, rss, [[down, down, response([decision(items[1])]), down, down]])
+    def sleep(seconds):
+        slept.append(seconds)
+        now[0] += seconds
+    monkeypatch.setattr(rss, 'gemini_failures', runtime.FailureTracker(clock=lambda: now[0], sleep=sleep))
+    passed, _, pending, _ = rss.classify_entries_with_gemini('Nature', items)
+    assert passed == [items[1]]
+    assert pending == [items[0], items[2], items[3]]
+    assert slept == [60]
+    assert calls[0].call_count == 5
 
 
 def test_schema_fallback_only_for_schema_errors(monkeypatch):

@@ -288,6 +288,8 @@ def generate_json_with_gemini(prompt, schema=None, max_output_tokens=8192, task_
     n_models = len(MODEL_CANDIDATES)
     api_attempts = [(current_api_index + i) % n_apis for i in range(n_apis)]
     model_attempts = range(n_models)
+    gemini_failures.wait_for_cooldown(
+        (gemini_clients[i][0], m) for i in api_attempts for m in MODEL_CANDIDATES)
 
     for api_idx in api_attempts:
         key_label, client = gemini_clients[api_idx]
