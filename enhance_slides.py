@@ -35,19 +35,22 @@ if not GOOGLE_API_KEYS and os.getenv("GOOGLE_API_KEY"):
     GOOGLE_API_KEYS.append(("LEGACY", os.getenv("GOOGLE_API_KEY")))
 
 gemini_clients = []
-for label, key in GOOGLE_API_KEYS:
-    try:
-        gemini_clients.append((label, create_client(key)))
-    except Exception as exc:
-        print(f"{COLOR_YELLOW}Slide briefing Gemini init failed for {label}: {safe_error_summary(exc)}{COLOR_END}", file=sys.stderr)
-
 # Same switch as Filter_RSS.py: with the subscription token set, briefings are
 # written by Claude Code instead of Gemini.
 if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
     from claude_code_client import ClaudeCodeClient
     gemini_clients = [("CLAUDE", ClaudeCodeClient())]
     MODEL_CANDIDATES = [os.getenv("RSS_CLAUDE_MODEL") or "claude-opus-5-5"]
-print(f"Slide briefings: provider keys={[label for label, _ in gemini_clients]}, models={MODEL_CANDIDATES}", file=sys.stderr)
+    BRIEFING_WRITER = "✴️"
+    print(f"✓ AI slide briefings: Claude Code, models={MODEL_CANDIDATES}", file=sys.stderr)
+else:
+    for label, key in GOOGLE_API_KEYS:
+        try:
+            gemini_clients.append((label, create_client(key)))
+        except Exception as exc:
+            print(f"{COLOR_YELLOW}Slide briefing Gemini init failed for {label}: {safe_error_summary(exc)}{COLOR_END}", file=sys.stderr)
+    BRIEFING_WRITER = "🤖"
+    print(f"✓ AI slide briefings: Gemini, keys={[label for label, _ in gemini_clients]}, models={MODEL_CANDIDATES}", file=sys.stderr)
 
 current_api_index = 0
 current_model_index = 0
@@ -538,7 +541,7 @@ def generate_briefings(slides):
             slide = by_id.get(str(item.get("id", "")).strip())
             if slide and all(isinstance(item.get(k), str) and item[k].strip() for k in
                              ("background", "motivation", "result", "implication", "novelty", "unresolved", "future_work")):
-                out[slide.get("link") or slide.get("title", "")] = normalize_briefing(item, slide)
+                out[slide.get("link") or slide.get("title", "")] = dict(normalize_briefing(item, slide), written_by=BRIEFING_WRITER)
     return out
 
 
@@ -657,13 +660,12 @@ function render() {{
   if (r.score) badges.appendChild(textEl('span', 'badge score', `${{r.score}}/10`));
   if (r.tier) badges.appendChild(textEl('span', 'badge', r.tier));
   if (r.journal) badges.appendChild(textEl('span', 'badge', r.journal));
-  if (r.source) badges.appendChild(textEl('span', 'badge', r.source));
   headText.appendChild(badges);
   const title = document.createElement('h1');
   if (r.link) {{ const titleLink = document.createElement('a'); titleLink.href = r.link; titleLink.target = '_blank'; titleLink.rel = 'noopener noreferrer'; titleLink.textContent = r.title || ''; title.appendChild(titleLink); }}
   else {{ title.textContent = r.title || ''; }}
   headText.appendChild(title);
-  headText.appendChild(textEl('p', 'meta', [r.journal, r.source].filter(Boolean).join(' | ')));
+  headText.appendChild(textEl('p', 'meta', [r.journal, r.source && 'Filter: ' + r.source, b.written_by && 'Briefing: ' + b.written_by].filter(Boolean).join(' | ')));
   if (r.last_authors || r.authors) {{ const authors = document.createElement('p'); authors.className = 'authors'; if (r.last_authors) authors.append('Last authors: ' + r.last_authors); if (r.authors) authors.append((r.last_authors ? ' | ' : '') + 'Authors: ' + r.authors); headText.appendChild(authors); }}
   appendLabeledText(headText, 'why', 'Filter reason: ', r.reason);
   if (r.tags && r.tags.length) {{ const tags = document.createElement('div'); tags.className = 'tags'; r.tags.forEach(tag => tags.appendChild(textEl('span', 'tag', '#' + tag))); headText.appendChild(tags); }}
@@ -711,6 +713,23 @@ render();
 </html>"""
 
 
+def slide_key(slide):
+    return slide.get("link") or slide.get("title", "")
+
+
+def previous_briefings(slides):
+    """Briefings already written for these papers in the last run's slides.html.
+
+    Journal feeds list the same papers for days, so without this every run
+    would pay to rewrite them. Fallback text is not reused, so it gets retried.
+    """
+    path = os.getenv("RSS_PREVIOUS_SLIDES")
+    old = {slide_key(s): s.get("briefing") for s in (extract_slides(path) if path else [])}
+    return {slide_key(s): old[slide_key(s)] for s in slides
+            if isinstance(old.get(slide_key(s)), dict)
+            and old[slide_key(s)].get("background") != fallback_briefing(s)["background"]}
+
+
 def main():
     slides = extract_slides("slides.html")
     if not slides:
@@ -719,14 +738,16 @@ def main():
     for slide in slides:
         slide["summary"] = full_abstract_for_slide(slide)
         slide["image"] = image_for_slide(slide)
-    briefings = generate_briefings(slides)
+    briefings = previous_briefings(slides)
+    reused = len(briefings)
+    briefings.update(generate_briefings([s for s in slides if slide_key(s) not in briefings]))
     for slide in slides:
-        key = slide.get("link") or slide.get("title", "")
-        slide["briefing"] = briefings.get(key) or fallback_briefing(slide)
+        slide["briefing"] = briefings.get(slide_key(slide)) or fallback_briefing(slide)
     with open("slides.html", "w", encoding="utf-8") as handle:
         handle.write(render_html(slides))
-    detailed = sum((s.get("link") or s.get("title", "")) in briefings for s in slides)
-    print(f"Slide briefings: {detailed} detailed, {len(slides) - detailed} fallback, {len(slides)} total.")
+    detailed = sum(slide_key(s) in briefings for s in slides)
+    print(f"Slide briefings: {detailed} detailed ({reused} reused from the last run), "
+          f"{len(slides) - detailed} fallback, {len(slides)} total.")
 
 
 if __name__ == "__main__":

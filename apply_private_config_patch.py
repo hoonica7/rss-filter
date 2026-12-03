@@ -213,7 +213,7 @@ SLIDESHOW_FUNCTION = r'''def create_slideshow_html(records):
             "summary": strip_html(r.get('summary', '')),
             "tier": strip_html(r.get('tier', '')),
             "score": str(r.get('score', '')),
-            "reason": strip_html(r.get('reason') or 'keyword/Gemini passed'),
+            "reason": strip_html(r.get('reason') or 'keyword/AI passed'),
             "tags": [strip_html(str(t)) for t in (r.get('tags') or [])[:8]],
         })
     slides_json = json.dumps(slides, ensure_ascii=False).replace('</', '<\\/')
@@ -337,11 +337,10 @@ function render() {{
   if (r.score) badges.appendChild(textEl('span', 'badge score', `${{r.score}}/10`));
   if (r.tier) badges.appendChild(textEl('span', 'badge', r.tier));
   if (r.journal) badges.appendChild(textEl('span', 'badge', r.journal));
-  if (r.source) badges.appendChild(textEl('span', 'badge', r.source));
   slideEl.appendChild(badges);
 
   slideEl.appendChild(textEl('h1', '', r.title));
-  slideEl.appendChild(textEl('p', 'meta', [r.journal, r.source].filter(Boolean).join(' | ')));
+  slideEl.appendChild(textEl('p', 'meta', [r.journal, r.source && 'Filter: ' + r.source].filter(Boolean).join(' | ')));
 
   if (r.last_authors || r.authors) {{
     const authors = document.createElement('p');
