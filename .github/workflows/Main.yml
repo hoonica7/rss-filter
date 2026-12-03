@@ -127,8 +127,11 @@ jobs:
           RSS_A_MUST_COMBO_RULES_JSON: ${{ secrets.RSS_A_MUST_COMBO_RULES_JSON }}
           RSS_REFERENCE_RULES_JSON: ${{ secrets.RSS_REFERENCE_RULES_JSON }}
           RSS_SLIDE_BRIEFING_BATCH_SIZE: "3"
+          # Last run's slides, so briefings already written are not paid for again.
+          RSS_PREVIOUS_SLIDES: ${{ runner.temp }}/previous_slides.html
           GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          cp slides.html "$RSS_PREVIOUS_SLIDES" 2>/dev/null || true
           python run_filter_resilient.py
           python enhance_slides.py
 
