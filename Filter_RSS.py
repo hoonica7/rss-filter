@@ -336,10 +336,8 @@ else:
 # Marks each AI decision in the audit page, email, logs and slide badges, so the
 # reader can tell which provider scored a paper.
 AI_PROVIDER, AI_EMOJI = ("Claude", "✴️") if os.getenv("CLAUDE_CODE_OAUTH_TOKEN") else ("Gemini", "🤖")
-# ponytail: Gemini rotates models per batch and the one used is not stored per
-# paper, so its label names only the provider; record it in the decision if needed.
-AI_SOURCE = f"{AI_EMOJI} {MODEL_CANDIDATES[0] if AI_PROVIDER == 'Claude' else AI_PROVIDER}"
-AI_LEGEND = f"AI decisions are marked {AI_EMOJI} = {AI_PROVIDER} ({', '.join(MODEL_CANDIDATES)})."
+AI_SOURCE = f"{AI_EMOJI} {AI_PROVIDER}"
+AI_LEGEND = f"AI decisions are marked {AI_EMOJI} = {AI_PROVIDER}."
 
 
 def strip_html(text):
