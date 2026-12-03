@@ -213,7 +213,7 @@ SLIDESHOW_FUNCTION = r'''def create_slideshow_html(records):
             "summary": strip_html(r.get('summary', '')),
             "tier": strip_html(r.get('tier', '')),
             "score": str(r.get('score', '')),
-            "reason": strip_html(r.get('reason') or 'keyword/Gemini passed'),
+            "reason": strip_html(r.get('reason') or 'keyword/AI passed'),
             "tags": [strip_html(str(t)) for t in (r.get('tags') or [])[:8]],
         })
     slides_json = json.dumps(slides, ensure_ascii=False).replace('</', '<\\/')

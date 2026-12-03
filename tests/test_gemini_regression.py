@@ -256,12 +256,12 @@ def test_runner_checkpoints_before_failure_or_success(tmp_path, monkeypatch, cla
     if classified:
         runner.run()
     else:
-        with pytest.raises(RuntimeError, match='No Gemini decisions completed'):
+        with pytest.raises(RuntimeError, match='No AI decisions completed'):
             runner.run()
     queue = json.loads((tmp_path / 'pending_classification_queue.json').read_text())
     assert len(queue.get('Nature', [])) == (0 if classified else 1)
     assert (tmp_path / 'filtered_feed_Nature.xml').read_bytes() == b'<rss/>'
-    assert 'Gemini classification:' in (tmp_path / 'filtered_titles.txt').read_text()
+    assert 'AI classification:' in (tmp_path / 'filtered_titles.txt').read_text()
     assert (tmp_path / 'last_failed_journal.txt').read_text() == 'SUCCESS'
 
 
@@ -291,7 +291,7 @@ def test_full_pipeline_preserves_and_recovers_pending(tmp_path, monkeypatch):
     <description>Synthetic test abstract.</description></item></channel></rss>'''
     monkeypatch.setattr(rss.requests, 'get', lambda *args, **kwargs: feed)
     calls = setup_clients(monkeypatch, rss, [APIError(429, 'quota')], models=('stable',))
-    with pytest.raises(RuntimeError, match='No Gemini decisions completed'):
+    with pytest.raises(RuntimeError, match='No AI decisions completed'):
         runner.run()
     queue = json.loads(Path('pending_classification_queue.json').read_text())
     assert len(queue['Nature']) == 1

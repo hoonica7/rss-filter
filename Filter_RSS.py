@@ -1284,7 +1284,7 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
     if not entries:
         return passed, removed, pending, metadata
     if not gemini_clients:
-        print(f"      {COLOR_YELLOW}⏸ Gemini unavailable (no API keys). Holding {len(entries)} items for next run.{COLOR_END}", file=sys.stderr)
+        print(f"      {COLOR_YELLOW}⏸ AI classifier unavailable (no API keys). Holding {len(entries)} items for next run.{COLOR_END}", file=sys.stderr)
         return passed, removed, list(entries), metadata
 
     threshold = get_threshold(journal_name)
@@ -1303,7 +1303,7 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
         batch_entries = entries[start:start+batch_size]
         batch_num = start//batch_size + 1
         total_batches = math.ceil(len(entries) / batch_size)
-        batch_label = "Gemini recheck batch" if _recheck_depth else "Gemini scoring batch"
+        batch_label = "AI-based recheck batch" if _recheck_depth else "AI-based scoring batch"
         print(f"    {COLOR_BLUE}📦 {batch_label} {batch_num}/{total_batches}{COLOR_END}", file=sys.stderr)
 
         payload = []
@@ -1401,7 +1401,7 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
                         # Gemini returned valid JSON but with no parseable
                         # decisions in any expected shape. Treat as a real
                         # failure for this combo so we move to the next.
-                        raise ValueError(f"Gemini returned JSON with no parseable decisions; got top-level type={type(parsed).__name__}, keys={list(parsed)[:5] if isinstance(parsed, dict) else 'N/A'}")
+                        raise ValueError(f"AI returned JSON with no parseable decisions; got top-level type={type(parsed).__name__}, keys={list(parsed)[:5] if isinstance(parsed, dict) else 'N/A'}")
                     # Match by the synthetic input id first. Title matching is
                     # kept only as a fallback for models that omit the id.
                     used_keys = set()
@@ -1415,7 +1415,7 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
                             candidates = title_to_entries.get(norm_title(title), [])
                             entry = next((e for e in candidates if entry_identity_key(e) not in used_keys), None)
                         if not entry:
-                            print(f"      {COLOR_YELLOW}⚠ Gemini returned unmatched item: {title}{COLOR_END}", file=sys.stderr)
+                            print(f"      {COLOR_YELLOW}⚠ AI returned unmatched item: {title}{COLOR_END}", file=sys.stderr)
                             continue
                         raw_score = d.get('score')
                         if isinstance(raw_score, str) and raw_score.strip() in tuple(map(str, range(11))):
@@ -1468,7 +1468,7 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
                     # items once in tiny batches before deferring to pending.
                     missing_entries = [entry for entry in batch_entries if entry_identity_key(entry) not in used_keys]
                     if missing_entries and _recheck_depth < 1:
-                        print(f"      {COLOR_ORANGE}🔎 Gemini omitted {len(missing_entries)} item(s); rechecking individually.{COLOR_END}", file=sys.stderr)
+                        print(f"      {COLOR_ORANGE}🔎 AI omitted {len(missing_entries)} item(s); rechecking individually.{COLOR_END}", file=sys.stderr)
                         rp, rr, rpend, rmeta = classify_entries_with_gemini(journal_name, missing_entries, _recheck_depth=_recheck_depth + 1)
                         extend_unique_entries(passed, rp)
                         extend_unique_entries(removed, rr)
@@ -1477,14 +1477,14 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
                     else:
                         for entry in missing_entries:
                             pending.append(entry)
-                            print(f"      ⏸ Gemini response missing item after recheck. Pending retry: {entry.get('title','')}", file=sys.stderr)
+                            print(f"      ⏸ AI response missing item after recheck. Pending retry: {entry.get('title','')}", file=sys.stderr)
 
                     # Success — persist this (key, model) combo for next batches.
                     current_api_index = api_idx
                     current_model_index = model_idx
                     current_model_name = model_name
                     api_success = True
-                    print(f"      ✅ Gemini batch classified using {key_label} + {model_name}", file=sys.stderr)
+                    print(f"      ✅ AI batch classified using {key_label} + {model_name}", file=sys.stderr)
                     break  # out of model loop
 
                 except Exception as e:
@@ -1505,7 +1505,7 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
                 print(f"      {COLOR_ORANGE}🔁 All models failed on {key_label}; switching to {next_label}{COLOR_END}", file=sys.stderr)
 
         if not api_success:
-            print(f"      {COLOR_YELLOW}⏸ Gemini batch failed after trying all keys × models. Deferring {len(batch_entries)} item(s) to pending.{COLOR_END}", file=sys.stderr)
+            print(f"      {COLOR_YELLOW}⏸ AI batch failed after trying all keys × models. Deferring {len(batch_entries)} item(s) to pending.{COLOR_END}", file=sys.stderr)
             print(f"      {COLOR_YELLOW}   Attempts: {' → '.join(attempts_log)}{COLOR_END}", file=sys.stderr)
             if last_error:
                 lk, lm, le = last_error
@@ -1551,7 +1551,7 @@ def _write_gemini_decisions(path, decisions):
                       ensure_ascii=False, separators=(',', ':'))
         os.replace(tmp, path)
     except OSError:
-        print("Gemini decision cache unavailable for writing; continuing.", file=sys.stderr)
+        print("AI decision cache unavailable for writing; continuing.", file=sys.stderr)
     finally:
         if tmp is not None:
             try:
@@ -1591,7 +1591,7 @@ def classify_with_decision_cache(journal_name, entries, _recheck_depth=0):
             reused += 1
         else:
             misses.append(entry)
-    print(f"Gemini scoring for {journal_name}: {reused} reused, {len(misses)} require API.", file=sys.stderr)
+    print(f"AI-based scoring for {journal_name}: {reused} reused, {len(misses)} require API.", file=sys.stderr)
     fp, fr, pending, fresh = classify_entries_with_gemini(
         journal_name, misses, _recheck_depth=_recheck_depth) if misses else ([], [], [], {})
     for entry in fp + fr:
@@ -1903,7 +1903,7 @@ def filter_rss_for_journal(journal_name, feed_url, pending_records=None):
     missing_after_first_pass = [e for e in entries_to_classify if entry_identity_key(e) not in classified_keys]
     if missing_after_first_pass:
         print(
-            f"  {COLOR_ORANGE}🔎 Coverage audit found {len(missing_after_first_pass)} unclassified paper(s); rechecking with Gemini.{COLOR_END}",
+            f"  {COLOR_ORANGE}🔎 Coverage audit found {len(missing_after_first_pass)} unclassified paper(s); rechecking with AI.{COLOR_END}",
             file=sys.stderr,
         )
         retry_passed, retry_removed, retry_pending, retry_meta = classify_with_decision_cache(
@@ -2006,7 +2006,7 @@ def paper_record(entry, journal, source, meta):
 def rescued_reference_records(removed, journal, meta):
     for entry in removed:
         if is_reference_read(entry.get('title'), entry_summary_text(entry)):
-            record = paper_record(entry, journal, 'Gemini', meta)
+            record = paper_record(entry, journal, 'AI', meta)
             record['reference_only'] = True
             yield record
 
@@ -2063,7 +2063,7 @@ def create_slideshow_html(records):
             "summary": strip_html(r.get('summary', '')),
             "tier": strip_html(r.get('tier', '')),
             "score": str(r.get('score', '')),
-            "reason": strip_html(r.get('reason') or 'keyword/Gemini passed'),
+            "reason": strip_html(r.get('reason') or 'keyword/AI passed'),
             "tags": [strip_html(str(t)) for t in (r.get('tags') or [])[:8]],
         })
     slides_json = json.dumps(slides, ensure_ascii=False).replace('</', '<\\/')
@@ -2370,7 +2370,7 @@ def create_briefing_html(records, email_body_content=''):
     <a href='{html.escape(r.get('link', ''))}' target='_blank' class='text-lg font-semibold text-blue-700 hover:underline'>{html.escape(strip_html(r.get('title', 'No title')))}</a>
     {("<p class='text-sm text-slate-700 mt-1'><b>Last authors:</b> " + html.escape(r.get('last_authors', '')) + "</p>") if r.get('last_authors') else ""}
     <p class='text-sm text-slate-700'><b>{html.escape(r.get('journal', ''))}</b> | {html.escape(r.get('authors', ''))}</p>
-    <p class='text-sm text-slate-600 mt-1'><b>Why:</b> {html.escape(r.get('reason') or 'keyword/Gemini passed')}</p>
+    <p class='text-sm text-slate-600 mt-1'><b>Why:</b> {html.escape(r.get('reason') or 'keyword/AI passed')}</p>
     <div class='flex flex-wrap gap-1 mt-2'>{tag_html}</div>
     <p class='mt-2'><a href='{html.escape(r.get('link', ''))}' target='_blank' class='text-sm text-blue-600 hover:underline'>Link →</a></p>
   </div>
@@ -2554,7 +2554,7 @@ if __name__ == '__main__':
                         briefing_records.append(paper_record(entry, journal_name, source, meta))
                     for entry in gemini_passed:
                         email_content += f"  🤖✅ {display_title_for_entry(entry, journal_name)} ({get_entry_link(entry) or 'No link'})\n"
-                        briefing_records.append(paper_record(entry, journal_name, 'Gemini', meta))
+                        briefing_records.append(paper_record(entry, journal_name, 'AI', meta))
                     email_content += '\n'
 
                 briefing_records.extend(rescued_reference_records(gemini_removed, journal_name, meta))

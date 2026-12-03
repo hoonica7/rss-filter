@@ -346,7 +346,7 @@ def coerce_briefings_list(parsed_json):
 
 def fallback_briefing(slide):
     summary = strip_html(slide.get("summary", ""))
-    reason = strip_html(slide.get("reason") or "keyword/Gemini passed")
+    reason = strip_html(slide.get("reason") or "keyword/AI passed")
     return {
         "background": "자동 브리핑을 생성하지 못했습니다. 초록과 원문 링크를 기준으로 빠르게 확인하세요.",
         "motivation": "초록 정보만으로는 분야 내부의 구체적 동기를 안정적으로 요약하기 어렵습니다.",
