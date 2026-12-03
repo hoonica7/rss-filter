@@ -41,7 +41,7 @@ if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
     from claude_code_client import ClaudeCodeClient
     gemini_clients = [("CLAUDE", ClaudeCodeClient())]
     MODEL_CANDIDATES = [os.getenv("RSS_CLAUDE_MODEL") or "claude-opus-5-5"]
-    BRIEFING_WRITER = "✴️ Claude"
+    BRIEFING_EMOJI = "✴️"
     print(f"✓ AI slide briefings: Claude Code, models={MODEL_CANDIDATES}", file=sys.stderr)
 else:
     for label, key in GOOGLE_API_KEYS:
@@ -49,7 +49,7 @@ else:
             gemini_clients.append((label, create_client(key)))
         except Exception as exc:
             print(f"{COLOR_YELLOW}Slide briefing Gemini init failed for {label}: {safe_error_summary(exc)}{COLOR_END}", file=sys.stderr)
-    BRIEFING_WRITER = "🤖 Gemini"
+    BRIEFING_EMOJI = "🤖"
     print(f"✓ AI slide briefings: Gemini, keys={[label for label, _ in gemini_clients]}, models={MODEL_CANDIDATES}", file=sys.stderr)
 
 current_api_index = 0
@@ -541,7 +541,7 @@ def generate_briefings(slides):
             slide = by_id.get(str(item.get("id", "")).strip())
             if slide and all(isinstance(item.get(k), str) and item[k].strip() for k in
                              ("background", "motivation", "result", "implication", "novelty", "unresolved", "future_work")):
-                out[slide.get("link") or slide.get("title", "")] = dict(normalize_briefing(item, slide), written_by=BRIEFING_WRITER)
+                out[slide.get("link") or slide.get("title", "")] = dict(normalize_briefing(item, slide), written_by=f"{BRIEFING_EMOJI} {MODEL_CANDIDATES[current_model_index]}")
     return out
 
 
@@ -660,14 +660,12 @@ function render() {{
   if (r.score) badges.appendChild(textEl('span', 'badge score', `${{r.score}}/10`));
   if (r.tier) badges.appendChild(textEl('span', 'badge', r.tier));
   if (r.journal) badges.appendChild(textEl('span', 'badge', r.journal));
-  if (r.source) badges.appendChild(textEl('span', 'badge', r.source));
-  if (b.written_by) badges.appendChild(textEl('span', 'badge', 'Briefing: ' + b.written_by));
   headText.appendChild(badges);
   const title = document.createElement('h1');
   if (r.link) {{ const titleLink = document.createElement('a'); titleLink.href = r.link; titleLink.target = '_blank'; titleLink.rel = 'noopener noreferrer'; titleLink.textContent = r.title || ''; title.appendChild(titleLink); }}
   else {{ title.textContent = r.title || ''; }}
   headText.appendChild(title);
-  headText.appendChild(textEl('p', 'meta', [r.journal, r.source].filter(Boolean).join(' | ')));
+  headText.appendChild(textEl('p', 'meta', [r.journal, r.source && 'Filter: ' + r.source, b.written_by && 'Briefing: ' + b.written_by].filter(Boolean).join(' | ')));
   if (r.last_authors || r.authors) {{ const authors = document.createElement('p'); authors.className = 'authors'; if (r.last_authors) authors.append('Last authors: ' + r.last_authors); if (r.authors) authors.append((r.last_authors ? ' | ' : '') + 'Authors: ' + r.authors); headText.appendChild(authors); }}
   appendLabeledText(headText, 'why', 'Filter reason: ', r.reason);
   if (r.tags && r.tags.length) {{ const tags = document.createElement('div'); tags.className = 'tags'; r.tags.forEach(tag => tags.appendChild(textEl('span', 'tag', '#' + tag))); headText.appendChild(tags); }}

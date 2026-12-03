@@ -336,7 +336,9 @@ else:
 # Marks each AI decision in the audit page, email, logs and slide badges, so the
 # reader can tell which provider scored a paper.
 AI_PROVIDER, AI_EMOJI = ("Claude", "✴️") if os.getenv("CLAUDE_CODE_OAUTH_TOKEN") else ("Gemini", "🤖")
-AI_SOURCE = f"{AI_EMOJI} {AI_PROVIDER}"
+# ponytail: Gemini rotates models per batch and the one used is not stored per
+# paper, so its label names only the provider; record it in the decision if needed.
+AI_SOURCE = f"{AI_EMOJI} {MODEL_CANDIDATES[0] if AI_PROVIDER == 'Claude' else AI_PROVIDER}"
 AI_LEGEND = f"AI decisions are marked {AI_EMOJI} = {AI_PROVIDER} ({', '.join(MODEL_CANDIDATES)})."
 
 
@@ -2191,11 +2193,10 @@ function render() {{
   if (r.score) badges.appendChild(textEl('span', 'badge score', `${{r.score}}/10`));
   if (r.tier) badges.appendChild(textEl('span', 'badge', r.tier));
   if (r.journal) badges.appendChild(textEl('span', 'badge', r.journal));
-  if (r.source) badges.appendChild(textEl('span', 'badge', r.source));
   slideEl.appendChild(badges);
 
   slideEl.appendChild(textEl('h1', '', r.title));
-  slideEl.appendChild(textEl('p', 'meta', [r.journal, r.source].filter(Boolean).join(' | ')));
+  slideEl.appendChild(textEl('p', 'meta', [r.journal, r.source && 'Filter: ' + r.source].filter(Boolean).join(' | ')));
 
   if (r.last_authors || r.authors) {{
     const authors = document.createElement('p');
