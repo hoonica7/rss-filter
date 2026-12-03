@@ -85,8 +85,21 @@ jobs:
       - name: Apply private config hooks
         run: python apply_private_config_patch.py
 
+      # The token itself is not exposed to this step, only whether it exists.
+      # The CLI version is pinned to the one the adapter was tested against.
+      - name: Install Claude Code (only when the subscription token is configured)
+        env:
+          HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          if [ "$HAS_CLAUDE_TOKEN" = "true" ]; then npm install -g @anthropic-ai/claude-code@2.1.335; fi
+
       - name: Run Python script to filter RSS and create files
         env:
+          # Optional: classify with Claude Code on the owner's subscription
+          # (token from `claude setup-token`). Unset = Gemini as before.
+          # Slides keep using Gemini either way.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          RSS_CLAUDE_EFFORT: "high"
           # Three Gemini API keys for rotation. Filter_RSS.py tries every model
           # on KEY1; if all fail it switches to KEY2; etc. After all 3 keys x
           # all models fail it defers the batch to the pending queue.

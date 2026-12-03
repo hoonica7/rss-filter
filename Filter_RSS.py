@@ -322,6 +322,19 @@ try:
 except Exception as e:
     print(f"{COLOR_RED}✗ Error configuring Gemini API: {safe_error_summary(e)}{COLOR_END}", file=sys.stderr)
 
+# Optional: classify with Claude Code headless on the owner's subscription
+# instead of Gemini. Active only when CLAUDE_CODE_OAUTH_TOKEN is set. Slide
+# generation (enhance_slides.py) keeps its own Gemini clients.
+if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
+    from claude_code_client import ClaudeCodeClient
+    gemini_clients = [("CLAUDE", ClaudeCodeClient())]
+    MODEL_CANDIDATES = [os.getenv("RSS_CLAUDE_MODEL") or "claude-opus-5-5"]
+    current_model_name = MODEL_CANDIDATES[0]
+    # Each `claude -p` call carries ~5k tokens of fixed overhead, so use larger
+    # batches than Gemini's 15 (40 arXiv abstracts measured at ~26k in / ~6k out).
+    os.environ["GEMINI_BATCH_SIZE"] = os.getenv("RSS_CLAUDE_BATCH_SIZE") or "40"
+    print(f"{COLOR_GREEN}{COLOR_BOLD}✓ Classifying with Claude Code: models={MODEL_CANDIDATES}{COLOR_END}", file=sys.stderr)
+
 
 def strip_html(text):
     if not text:
