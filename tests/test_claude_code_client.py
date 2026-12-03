@@ -82,3 +82,9 @@ def test_api_status_is_kept_so_a_bad_token_is_not_retried_every_batch(monkeypatc
     tracker = FailureTracker()
     tracker.record("CLAUDE", "claude-opus-5-5", caught.value)
     assert not tracker.can_try("CLAUDE", "claude-opus-5-5")
+
+
+def test_claude_marked_audit_lines_still_count_as_decided():
+    import restore_checkpoint
+    text = "--- Nature ---\n  ✴️✅ One (https://x/1)\n  🤖❌ Two (https://x/2)\n  ✅ Three (https://x/3)\n"
+    assert restore_checkpoint.audit_decisions(text) == {"Nature": {"link:https://x/1", "link:https://x/2", "link:https://x/3"}}

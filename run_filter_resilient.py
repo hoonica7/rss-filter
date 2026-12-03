@@ -258,8 +258,8 @@ def run():
                         source = "author whitelist" if reason.startswith("author whitelist:") else "keyword"
                         briefing_records.append(rss.paper_record(entry, journal_name, source, meta))
                     for entry in gemini_passed:
-                        email_content += f"  🤖✅ {rss.display_title_for_entry(entry, journal_name)} ({rss.get_entry_link(entry) or 'No link'})\n"
-                        briefing_records.append(rss.paper_record(entry, journal_name, "AI", meta))
+                        email_content += f"  {rss.AI_EMOJI}✅ {rss.display_title_for_entry(entry, journal_name)} ({rss.get_entry_link(entry) or 'No link'})\n"
+                        briefing_records.append(rss.paper_record(entry, journal_name, rss.AI_SOURCE, meta))
                     email_content += "\n"
 
                 briefing_records.extend(rss.rescued_reference_records(gemini_removed, journal_name, meta))
@@ -270,7 +270,7 @@ def run():
                     for entry in keyword_removed:
                         email_content += f"  ❌ {entry.get('title', 'No title')} ({rss.get_entry_link(entry) or 'No link'})\n"
                     for entry in gemini_removed:
-                        email_content += f"  🤖❌ {entry.get('title', 'No title')} ({rss.get_entry_link(entry) or 'No link'})\n"
+                        email_content += f"  {rss.AI_EMOJI}❌ {entry.get('title', 'No title')} ({rss.get_entry_link(entry) or 'No link'})\n"
                     email_content += "\n"
 
                 email_content += "PENDING RETRY PAPERS:\n"
@@ -320,7 +320,7 @@ def run():
         final_pending.update(new_pending_queue)
         rss.save_json_file(pending_file, final_pending)
         pending_count = sum(len(items) for items in final_pending.values())
-        email_content = rss.classification_status(classified_count, pending_count) + "\n\n" + email_content
+        email_content = rss.classification_status(classified_count, pending_count) + "\n" + rss.AI_LEGEND + "\n\n" + email_content
         # Preserve the explicitly requested recovery across scheduled refreshes.
         from restore_requested_feed_item import restore_requested_item
         restore_requested_item()

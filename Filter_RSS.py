@@ -333,6 +333,12 @@ else:
     print(f"{COLOR_GREEN}{COLOR_BOLD}✓ AI classifier: Claude Code, models={MODEL_CANDIDATES}, "
           f"effort={os.getenv('RSS_CLAUDE_EFFORT') or 'high'}, batch size={os.environ['GEMINI_BATCH_SIZE']}{COLOR_END}", file=sys.stderr)
 
+# Marks each AI decision in the audit page, email, logs and slide badges, so the
+# reader can tell which provider scored a paper.
+AI_PROVIDER, AI_EMOJI = ("Claude", "✴️") if os.getenv("CLAUDE_CODE_OAUTH_TOKEN") else ("Gemini", "🤖")
+AI_SOURCE = f"{AI_EMOJI} {AI_PROVIDER}"
+AI_LEGEND = f"AI decisions are marked {AI_EMOJI} = {AI_PROVIDER} ({', '.join(MODEL_CANDIDATES)})."
+
 
 def strip_html(text):
     if not text:
@@ -1341,7 +1347,7 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
                 if not gemini_failures.can_try(key_label, model_name):
                     attempts_log.append(f"{key_label}+{model_name}:cooldown/disabled")
                     continue
-                print(f"      🤖 Trying {key_label} + {model_name}", file=sys.stderr)
+                print(f"      {AI_EMOJI} Trying {key_label} + {model_name}", file=sys.stderr)
                 # Build config with response_json_schema as best-effort. Some
                 # preview models reject schema, so we retry without it on
                 # specific schema-related errors below.
@@ -1434,10 +1440,10 @@ def classify_entries_with_gemini(journal_name, entries, _recheck_depth=0):
                         metadata[link] = {"tier": tier, "score": score, "reason": reason, "tags": tags}
                         if score >= threshold:
                             passed.append(entry)
-                            print(f"      🤖✅ [{score}] {title} [{tier}]", file=sys.stderr)
+                            print(f"      {AI_EMOJI}✅ [{score}] {title} [{tier}]", file=sys.stderr)
                         else:
                             removed.append(entry)
-                            print(f"      🤖❌ [{score}] {title} [{tier}]", file=sys.stderr)
+                            print(f"      {AI_EMOJI}❌ [{score}] {title} [{tier}]", file=sys.stderr)
 
                     # Detect truncated responses: if Gemini returned valid
                     # JSON but covered far fewer items than we sent, the
@@ -2004,7 +2010,7 @@ def paper_record(entry, journal, source, meta):
 def rescued_reference_records(removed, journal, meta):
     for entry in removed:
         if is_reference_read(entry.get('title'), entry_summary_text(entry)):
-            record = paper_record(entry, journal, 'AI', meta)
+            record = paper_record(entry, journal, AI_SOURCE, meta)
             record['reference_only'] = True
             yield record
 
@@ -2482,7 +2488,7 @@ def restore_classified_count(email_content):
         return count
     # Migrate checkpoints written before decision totals were persisted. The
     # audit includes passed AND removed Gemini decisions; briefing records don't.
-    return len(re.findall(r'^  🤖[✅❌] ', email_content, flags=re.M))
+    return len(re.findall(r'^  (?:🤖|✴️)[✅❌] ', email_content, flags=re.M))
 
 
 def clear_partial_state():
@@ -2551,8 +2557,8 @@ if __name__ == '__main__':
                         source = 'author whitelist' if reason.startswith('author whitelist:') else 'keyword'
                         briefing_records.append(paper_record(entry, journal_name, source, meta))
                     for entry in gemini_passed:
-                        email_content += f"  🤖✅ {display_title_for_entry(entry, journal_name)} ({get_entry_link(entry) or 'No link'})\n"
-                        briefing_records.append(paper_record(entry, journal_name, 'AI', meta))
+                        email_content += f"  {AI_EMOJI}✅ {display_title_for_entry(entry, journal_name)} ({get_entry_link(entry) or 'No link'})\n"
+                        briefing_records.append(paper_record(entry, journal_name, AI_SOURCE, meta))
                     email_content += '\n'
 
                 briefing_records.extend(rescued_reference_records(gemini_removed, journal_name, meta))
@@ -2563,7 +2569,7 @@ if __name__ == '__main__':
                     for entry in keyword_removed:
                         email_content += f"  ❌ {entry.get('title', 'No title')} ({get_entry_link(entry) or 'No link'})\n"
                     for entry in gemini_removed:
-                        email_content += f"  🤖❌ {entry.get('title', 'No title')} ({get_entry_link(entry) or 'No link'})\n"
+                        email_content += f"  {AI_EMOJI}❌ {entry.get('title', 'No title')} ({get_entry_link(entry) or 'No link'})\n"
                     email_content += '\n'
 
                 email_content += 'PENDING RETRY PAPERS:\n'
@@ -2605,7 +2611,7 @@ if __name__ == '__main__':
         final_pending.update(new_pending_queue)
         save_json_file(PENDING_FILE, final_pending)
         pending_count = sum(len(items) for items in final_pending.values())
-        email_content = classification_status(classified_count, pending_count) + "\n\n" + email_content
+        email_content = classification_status(classified_count, pending_count) + "\n" + AI_LEGEND + "\n\n" + email_content
         create_index_html(JOURNAL_URLS, OUTPUT_FILE_BASE)
         create_results_html_file(email_content)
         create_briefing_html(briefing_records, email_content)
