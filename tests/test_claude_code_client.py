@@ -70,3 +70,15 @@ def test_previous_briefings_are_reused_but_fallback_text_is_not(tmp_path, monkey
     assert slides.previous_briefings([good, failed, new]) == {"a": {"background": "real"}}
     monkeypatch.delenv("RSS_PREVIOUS_SLIDES")
     assert slides.previous_briefings([good]) == {}
+
+
+def test_api_status_is_kept_so_a_bad_token_is_not_retried_every_batch(monkeypatch):
+    from gemini_runtime import FailureTracker, safe_error_summary
+    run, _ = fake_run(json.dumps({"is_error": True, "api_error_status": 401, "result": "Authentication error"}))
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(RuntimeError) as caught:
+        cc.ClaudeCodeClient().generate_content("claude-opus-5-5", "prompt")
+    assert safe_error_summary(caught.value) == "auth (HTTP 401, RuntimeError)"
+    tracker = FailureTracker()
+    tracker.record("CLAUDE", "claude-opus-5-5", caught.value)
+    assert not tracker.can_try("CLAUDE", "claude-opus-5-5")

@@ -55,7 +55,11 @@ class ClaudeCodeClient:
             raise RuntimeError(f"claude exited {done.returncode} without JSON: {done.stderr[-300:]}") from None
         if done.returncode or result.get("is_error"):
             # The text is only inspected for quota/rate-limit wording, never logged.
-            raise RuntimeError(f"claude failed: {str(result.get('result'))[:300]}")
+            error = RuntimeError(f"claude failed: {str(result.get('result'))[:300]}")
+            # HTTP status (401 bad token, 429 limit, 5xx) lets the shared tracker
+            # stop retrying a dead token instead of spending minutes per batch.
+            error.code = result.get("api_error_status")
+            raise error
         usage = result.get("usage") or {}
         print(f"      claude usage: in={usage.get('input_tokens')} out={usage.get('output_tokens')} "
               f"api-equivalent=${result.get('total_cost_usd') or 0:.2f}", file=sys.stderr)

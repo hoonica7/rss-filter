@@ -308,7 +308,10 @@ if not GOOGLE_API_KEYS:
 gemini_clients = []           # parallel list of (label, genai.Client) tuples
 current_api_index = 0          # persists across batches
 gemini_failures = FailureTracker()
-try:
+# Classify with Claude Code headless on the owner's subscription when
+# CLAUDE_CODE_OAUTH_TOKEN is set, otherwise with Gemini.
+# enhance_slides.py makes the same switch for slide briefings.
+if not os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
     for label, key in GOOGLE_API_KEYS:
         try:
             gemini_clients.append((label, create_client(key)))
@@ -316,16 +319,10 @@ try:
             print(f"{COLOR_RED}✗ Failed to init Gemini client for {label}: {safe_error_summary(e)}{COLOR_END}", file=sys.stderr)
     if gemini_clients:
         labels = ",".join(lab for lab, _ in gemini_clients)
-        print(f"{COLOR_GREEN}{COLOR_BOLD}✓ Gemini API configured: keys=[{labels}], models={MODEL_CANDIDATES}{COLOR_END}", file=sys.stderr)
+        print(f"{COLOR_GREEN}{COLOR_BOLD}✓ AI classifier: Gemini, keys=[{labels}], models={MODEL_CANDIDATES}{COLOR_END}", file=sys.stderr)
     else:
-        print(f"{COLOR_YELLOW}⚠ No Gemini API keys found (set GOOGLE_API_KEY1/2/3). Filter will skip Gemini.{COLOR_END}", file=sys.stderr)
-except Exception as e:
-    print(f"{COLOR_RED}✗ Error configuring Gemini API: {safe_error_summary(e)}{COLOR_END}", file=sys.stderr)
-
-# Optional: classify with Claude Code headless on the owner's subscription
-# instead of Gemini. Active only when CLAUDE_CODE_OAUTH_TOKEN is set.
-# enhance_slides.py makes the same switch for slide briefings.
-if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
+        print(f"{COLOR_YELLOW}⚠ No AI classifier configured (set CLAUDE_CODE_OAUTH_TOKEN or GOOGLE_API_KEY1/2/3). Papers will wait in the pending queue.{COLOR_END}", file=sys.stderr)
+else:
     from claude_code_client import ClaudeCodeClient
     gemini_clients = [("CLAUDE", ClaudeCodeClient())]
     MODEL_CANDIDATES = [os.getenv("RSS_CLAUDE_MODEL") or "claude-opus-5-5"]
@@ -333,7 +330,8 @@ if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
     # Each `claude -p` call carries ~5k tokens of fixed overhead, so use larger
     # batches than Gemini's 15 (40 arXiv abstracts measured at ~26k in / ~6k out).
     os.environ["GEMINI_BATCH_SIZE"] = os.getenv("RSS_CLAUDE_BATCH_SIZE") or "40"
-    print(f"{COLOR_GREEN}{COLOR_BOLD}✓ Classifying with Claude Code: models={MODEL_CANDIDATES}{COLOR_END}", file=sys.stderr)
+    print(f"{COLOR_GREEN}{COLOR_BOLD}✓ AI classifier: Claude Code, models={MODEL_CANDIDATES}, "
+          f"effort={os.getenv('RSS_CLAUDE_EFFORT') or 'high'}, batch size={os.environ['GEMINI_BATCH_SIZE']}{COLOR_END}", file=sys.stderr)
 
 
 def strip_html(text):

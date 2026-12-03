@@ -35,19 +35,20 @@ if not GOOGLE_API_KEYS and os.getenv("GOOGLE_API_KEY"):
     GOOGLE_API_KEYS.append(("LEGACY", os.getenv("GOOGLE_API_KEY")))
 
 gemini_clients = []
-for label, key in GOOGLE_API_KEYS:
-    try:
-        gemini_clients.append((label, create_client(key)))
-    except Exception as exc:
-        print(f"{COLOR_YELLOW}Slide briefing Gemini init failed for {label}: {safe_error_summary(exc)}{COLOR_END}", file=sys.stderr)
-
 # Same switch as Filter_RSS.py: with the subscription token set, briefings are
 # written by Claude Code instead of Gemini.
 if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
     from claude_code_client import ClaudeCodeClient
     gemini_clients = [("CLAUDE", ClaudeCodeClient())]
     MODEL_CANDIDATES = [os.getenv("RSS_CLAUDE_MODEL") or "claude-opus-5-5"]
-print(f"Slide briefings: provider keys={[label for label, _ in gemini_clients]}, models={MODEL_CANDIDATES}", file=sys.stderr)
+    print(f"✓ AI slide briefings: Claude Code, models={MODEL_CANDIDATES}", file=sys.stderr)
+else:
+    for label, key in GOOGLE_API_KEYS:
+        try:
+            gemini_clients.append((label, create_client(key)))
+        except Exception as exc:
+            print(f"{COLOR_YELLOW}Slide briefing Gemini init failed for {label}: {safe_error_summary(exc)}{COLOR_END}", file=sys.stderr)
+    print(f"✓ AI slide briefings: Gemini, keys={[label for label, _ in gemini_clients]}, models={MODEL_CANDIDATES}", file=sys.stderr)
 
 current_api_index = 0
 current_model_index = 0
