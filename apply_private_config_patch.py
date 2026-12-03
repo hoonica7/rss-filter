@@ -337,11 +337,10 @@ function render() {{
   if (r.score) badges.appendChild(textEl('span', 'badge score', `${{r.score}}/10`));
   if (r.tier) badges.appendChild(textEl('span', 'badge', r.tier));
   if (r.journal) badges.appendChild(textEl('span', 'badge', r.journal));
-  if (r.source) badges.appendChild(textEl('span', 'badge', r.source));
   slideEl.appendChild(badges);
 
   slideEl.appendChild(textEl('h1', '', r.title));
-  slideEl.appendChild(textEl('p', 'meta', [r.journal, r.source].filter(Boolean).join(' | ')));
+  slideEl.appendChild(textEl('p', 'meta', [r.journal, r.source && 'Filter: ' + r.source].filter(Boolean).join(' | ')));
 
   if (r.last_authors || r.authors) {{
     const authors = document.createElement('p');

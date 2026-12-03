@@ -71,7 +71,7 @@ def audit_decisions(text):
         header = re.fullmatch(r'--- (.+) ---', line)
         if header:
             journal = header.group(1)
-        match = re.fullmatch(r'\s+(?:🤖)?[✅❌] (.+) \((https?://.*)\)', line)
+        match = re.fullmatch(r'\s+(?:🤖|✴️)?[✅❌] (.+) \((https?://.*)\)', line)
         if journal and match:
             title, link = match.groups()
             decisions.setdefault(journal, set()).add('link:' + link.strip())
