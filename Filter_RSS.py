@@ -336,7 +336,7 @@ else:
 # Marks each AI decision in the audit page, email, logs and slide badges, so the
 # reader can tell which provider scored a paper.
 AI_PROVIDER, AI_EMOJI = ("Claude", "✴️") if os.getenv("CLAUDE_CODE_OAUTH_TOKEN") else ("Gemini", "🤖")
-AI_SOURCE = f"{AI_EMOJI} {AI_PROVIDER}"
+AI_SOURCE = AI_EMOJI  # pages show the emoji alone; AI_LEGEND explains it
 AI_LEGEND = f"AI decisions are marked {AI_EMOJI} = {AI_PROVIDER}."
 
 

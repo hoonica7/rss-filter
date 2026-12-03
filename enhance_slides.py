@@ -41,7 +41,7 @@ if os.getenv("CLAUDE_CODE_OAUTH_TOKEN"):
     from claude_code_client import ClaudeCodeClient
     gemini_clients = [("CLAUDE", ClaudeCodeClient())]
     MODEL_CANDIDATES = [os.getenv("RSS_CLAUDE_MODEL") or "claude-opus-5-5"]
-    BRIEFING_WRITER = "✴️ Claude"
+    BRIEFING_WRITER = "✴️"
     print(f"✓ AI slide briefings: Claude Code, models={MODEL_CANDIDATES}", file=sys.stderr)
 else:
     for label, key in GOOGLE_API_KEYS:
@@ -49,7 +49,7 @@ else:
             gemini_clients.append((label, create_client(key)))
         except Exception as exc:
             print(f"{COLOR_YELLOW}Slide briefing Gemini init failed for {label}: {safe_error_summary(exc)}{COLOR_END}", file=sys.stderr)
-    BRIEFING_WRITER = "🤖 Gemini"
+    BRIEFING_WRITER = "🤖"
     print(f"✓ AI slide briefings: Gemini, keys={[label for label, _ in gemini_clients]}, models={MODEL_CANDIDATES}", file=sys.stderr)
 
 current_api_index = 0
