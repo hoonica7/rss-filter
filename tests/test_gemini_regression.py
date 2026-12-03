@@ -46,7 +46,7 @@ def setup_clients(monkeypatch, module, side_effects, models=('preview', 'stable'
     monkeypatch.setattr(module, 'MODEL_CANDIDATES', list(models))
     monkeypatch.setattr(module, 'current_api_index', 0)
     monkeypatch.setattr(module, 'current_model_index', 0)
-    monkeypatch.setattr(module, 'gemini_failures', runtime.FailureTracker(clock=lambda: 0))
+    monkeypatch.setattr(module, 'gemini_failures', runtime.FailureTracker(clock=lambda: 0, sleep=lambda _: None))
     return calls
 
 
@@ -170,6 +170,26 @@ def test_primary_returns_after_service_cooldown(monkeypatch, module):
         else:
             assert slides.generate_json_with_gemini('test')
     assert [c.kwargs['model'] for c in calls[0].call_args_list] == ['preview', 'stable', 'stable', 'preview']
+
+
+def test_all_pairs_cooling_down_waits_within_budget(monkeypatch):
+    monkeypatch.setenv('GEMINI_BATCH_SIZE', '1')
+    monkeypatch.setenv('GEMINI_COOLDOWN_WAIT_BUDGET', '100')
+    now, slept = [0], []
+    items = [entry(i) for i in range(4)]
+    down = APIError(503, 'unavailable')
+    # Batch 1: both models 503. Batch 2: wait 60s, succeed. Batch 3: both 503
+    # again. Batch 4: only 40s of budget left, so it is deferred without sleeping.
+    calls = setup_clients(monkeypatch, rss, [[down, down, response([decision(items[1])]), down, down]])
+    def sleep(seconds):
+        slept.append(seconds)
+        now[0] += seconds
+    monkeypatch.setattr(rss, 'gemini_failures', runtime.FailureTracker(clock=lambda: now[0], sleep=sleep))
+    passed, _, pending, _ = rss.classify_entries_with_gemini('Nature', items)
+    assert passed == [items[1]]
+    assert pending == [items[0], items[2], items[3]]
+    assert slept == [60]
+    assert calls[0].call_count == 5
 
 
 def test_schema_fallback_only_for_schema_errors(monkeypatch):
@@ -340,3 +360,54 @@ def test_safe_smoke_workflow_has_no_production_side_effects():
     assert not any(k.startswith('RSS_') or k.startswith('MAIL_') for k in env)
     assert steps[-1]['run'] == 'python smoke_test_gemini.py'
     assert not any('send-mail' in s.get('uses', '') or 'gh-pages' in s.get('uses', '') for s in steps)
+
+
+def test_completed_decisions_reused_even_when_provider_unavailable(tmp_path, monkeypatch):
+    items = [entry(1), entry(2)]
+    monkeypatch.setenv('RSS_GEMINI_DECISION_CACHE', str(tmp_path / 'decisions.json'))
+    calls = setup_clients(monkeypatch, rss, [[response([decision(items[0]), decision(items[1], 1)])]])
+    first = rss.classify_with_decision_cache('Nature', items)
+    assert first[:3] == ([items[0]], [items[1]], [])
+    assert calls[0].call_count == 1
+    monkeypatch.setattr(rss, 'gemini_clients', [])
+    assert rss.classify_with_decision_cache('Nature', items) == first
+    changed = {**items[0], 'summary': 'New data in the abstract.'}
+    assert rss.classify_with_decision_cache('Nature', [changed])[2] == [changed]
+    monkeypatch.setenv('RSS_USER_PROFILE', 'Edited preference')
+    assert rss.classify_with_decision_cache('Nature', items)[2] == items
+
+
+def test_unanswered_or_malformed_score_is_not_cached(tmp_path, monkeypatch):
+    item = entry(1)
+    cache = tmp_path / 'decisions.json'
+    monkeypatch.setenv('RSS_GEMINI_DECISION_CACHE', str(cache))
+    calls = setup_clients(monkeypatch, rss,
+                          [[response([decision(item, 'unknown')]), APIError(503, 'unavailable')]])
+    assert rss.classify_with_decision_cache('Nature', [item])[2] == [item]
+    assert calls[0].call_count == 2
+    assert not cache.exists()
+    calls = setup_clients(monkeypatch, rss, [[response([decision(item)])]])
+    assert rss.classify_with_decision_cache('Nature', [item])[0] == [item]
+    assert calls[0].call_count == 1
+    assert cache.exists()
+
+
+def test_email_utc_hour_condition_handles_leading_zero(tmp_path):
+    import os
+    import subprocess
+    import yaml
+
+    workflow = yaml.safe_load((Path(__file__).resolve().parents[1] /
+                               '.github/workflows/Main.yml').read_text())
+    steps = workflow['jobs']['filter-and-deploy']['steps']
+    gate = next(step for step in steps if step.get('id') == 'get_hour')
+    mail = next(step for step in steps if step.get('name') == 'Send email with results')
+    assert mail['if'] == "success() && steps.get_hour.outputs.send_briefing == 'true'"
+    assert len([s for s in steps if '${{ runner.temp }}/rss-gemini-decisions-v1.json'
+                in s.get('with', {}).get('path', '')]) == 2
+    for hour, result in [('00', 'false'), ('08', 'false'), ('09', 'false'),
+                         ('10', 'true'), ('22', 'true')]:
+        output = tmp_path / f'github-output-{hour}'
+        subprocess.run(['bash', '-eu', '-c', f'date() {{ echo {hour}; }}\n' + gate['run']],
+                       env={**os.environ, 'GITHUB_OUTPUT': str(output)}, check=True)
+        assert output.read_text() == f'send_briefing={result}\n'
