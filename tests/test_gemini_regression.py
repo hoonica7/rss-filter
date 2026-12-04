@@ -411,3 +411,32 @@ def test_email_utc_hour_condition_handles_leading_zero(tmp_path):
         subprocess.run(['bash', '-eu', '-c', f'date() {{ echo {hour}; }}\n' + gate['run']],
                        env={**os.environ, 'GITHUB_OUTPUT': str(output)}, check=True)
         assert output.read_text() == f'send_briefing={result}\n'
+
+
+def test_short_rss_summary_is_replaced_by_openalex_abstract(monkeypatch):
+    import Filter_RSS as rss
+    full = "We measure " + "something important " * 20
+    index = {}
+    for position, word in enumerate(full.split()):
+        index.setdefault(word, []).append(position)
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append(kwargs["params"]["filter"])
+        return type("R", (), {"raise_for_status": lambda self: None, "json": lambda self: {"results": [
+            {"doi": "https://doi.org/10.1103/abcd-1234", "abstract_inverted_index": index}]}})()
+
+    monkeypatch.setattr(rss.requests, "get", fake_get)
+    short = {"title": "t", "link": "http://link.aps.org/doi/10.1103/ABCD-1234", "summary": "Teaser only."}
+    missing = {"title": "u", "link": "https://www.nature.com/articles/d41586-026-00001-1", "summary": "News item."}
+    long = {"title": "v", "link": "https://arxiv.org/abs/2612.00001", "summary": "x" * 900}
+    rss.add_full_abstracts([short, missing, long])
+    assert calls == ["doi:10.1038/d41586-026-00001-1|10.1103/abcd-1234"]
+    assert short["summary"] == full.strip() and missing["summary"] == "News item." and long["summary"] == "x" * 900
+
+    def broken_get(url, **kwargs):
+        raise rss.requests.exceptions.ConnectionError("down")
+    monkeypatch.setattr(rss.requests, "get", broken_get)
+    again = {"title": "t", "link": "http://link.aps.org/doi/10.1103/abcd-1234", "summary": "Teaser only."}
+    rss.add_full_abstracts([again])
+    assert again["summary"] == "Teaser only."
