@@ -421,7 +421,10 @@ def test_short_rss_summary_is_replaced_by_openalex_abstract(monkeypatch):
         index.setdefault(word, []).append(position)
     calls = []
 
+    monkeypatch.setenv("OPENALEX_API_KEY", "k")
+
     def fake_get(url, **kwargs):
+        assert kwargs["params"]["api_key"] == "k"
         calls.append(kwargs["params"]["filter"])
         return type("R", (), {"raise_for_status": lambda self: None, "json": lambda self: {"results": [
             {"doi": "https://doi.org/10.1103/abcd-1234", "abstract_inverted_index": index}]}})()

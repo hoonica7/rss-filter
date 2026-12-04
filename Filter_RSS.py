@@ -1841,11 +1841,14 @@ def add_full_abstracts(entries):
     if not wanted:
         return
     dois, added = sorted(wanted), 0
+    # Without a (free) key OpenAlex allows only a small daily budget per IP,
+    # which shared CI runners can exhaust.
+    key = {'api_key': os.environ['OPENALEX_API_KEY']} if os.getenv('OPENALEX_API_KEY') else {}
     try:
         for start in range(0, len(dois), 40):
             response = requests.get('https://api.openalex.org/works', timeout=30, params={
                 'filter': 'doi:' + '|'.join(dois[start:start + 40]), 'per-page': 50,
-                'select': 'doi,abstract_inverted_index'})
+                'select': 'doi,abstract_inverted_index', **key})
             response.raise_for_status()
             for work in response.json().get('results', []):
                 index = work.get('abstract_inverted_index') or {}
